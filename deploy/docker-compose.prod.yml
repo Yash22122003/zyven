@@ -2,7 +2,7 @@ services:
   # 1. PostgreSQL Database (Internal only, zero exposed host ports)
   db:
     container_name: zyven-db
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-zyven_app}
@@ -41,7 +41,7 @@ services:
 
   # 2. Prisma Migrator (Run-once initialization & schema migrations)
   migrate:
-    image: ${ECR_REGISTRY:-532787445442.dkr.ecr.ap-south-1.amazonaws.com}/zyven:${MIGRATOR_TAG:-migrator-58d2dff}
+    image: 532787445442.dkr.ecr.ap-south-1.amazonaws.com/zyven:migrator-c68f688@sha256:1fc6dbc2738fe1196dbcd3f9ba466e5323b8086be525006c7efa0f69c51d6cba
     restart: "no"
     environment:
       DATABASE_URL: ${DATABASE_URL}
@@ -59,7 +59,7 @@ services:
   # 3. Next.js 14 Production App (Standalone, pinned by immutable tag/digest)
   app:
     container_name: zyven-app
-    image: ${ECR_REGISTRY:-532787445442.dkr.ecr.ap-south-1.amazonaws.com}/zyven:${APP_TAG:-app-58d2dff}
+    image: 532787445442.dkr.ecr.ap-south-1.amazonaws.com/zyven:app-c68f688@sha256:cde35c6a0b6830c00670e3982886a7c57ed6d36ba3aee1fbe2c69a228f367a55
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -67,9 +67,9 @@ services:
       HOSTNAME: "0.0.0.0"
       DATABASE_URL: ${DATABASE_URL}
       JWT_SECRET: ${JWT_SECRET}
-      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID}
-      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
-      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
       ENABLE_DEMO_LOGIN: "false"
       ALLOW_PROD_SEED: "false"
     networks:
@@ -96,7 +96,7 @@ services:
   # 4. Cloudflare Tunnel Daemon (Outbound-only secure ingress)
   tunnel:
     container_name: zyven-tunnel
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.10.7@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba
     restart: unless-stopped
     command: tunnel --no-autoupdate run --token-file /etc/cloudflared/token
     volumes:

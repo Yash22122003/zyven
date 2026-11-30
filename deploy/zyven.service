@@ -1,0 +1,18 @@
+[Unit]
+Description=ZYVEN Production Stack Startup and Health Verification
+Documentation=file:///opt/zyven/repo/deploy/zyven-start.sh
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+RequiresMountsFor=/mnt/data
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/zyven-start
+TimeoutStartSec=300
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
