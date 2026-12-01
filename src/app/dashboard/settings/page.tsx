@@ -20,7 +20,7 @@ import {
 export default function MerchantSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
   const [error, setError] = useState('');
 
   const [form, setForm] = useState({
@@ -54,7 +54,7 @@ export default function MerchantSettingsPage() {
             slug: b.slug || '',
             description: b.description || '',
             phone: b.phone || '',
-            email: b.email || '',
+            email: b.email || data.loginEmail || '',
             addressLine1: b.addressLine1 || '',
             addressLine2: b.addressLine2 || '',
             city: b.city || '',
@@ -77,7 +77,7 @@ export default function MerchantSettingsPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    setSuccess(false);
+    setSuccessMessage('');
     setError('');
 
     try {
@@ -95,8 +95,10 @@ export default function MerchantSettingsPage() {
         throw new Error(data.error || 'Failed to update store settings');
       }
 
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 3000);
+      setSuccessMessage(
+        data.message || 'Store settings & UPI QR configuration successfully updated!'
+      );
+      setTimeout(() => setSuccessMessage(''), 4000);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Settings error');
     } finally {
@@ -122,10 +124,10 @@ export default function MerchantSettingsPage() {
         </p>
       </div>
 
-      {success && (
+      {successMessage && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium flex items-center gap-2">
           <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>Store settings & UPI QR configuration successfully updated!</span>
+          <span>{successMessage}</span>
         </div>
       )}
 
@@ -385,12 +387,18 @@ export default function MerchantSettingsPage() {
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 required
               />
-              <Input
-                label="Contact Email"
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-              />
+              <div>
+                <Input
+                  label="Registered Email (Login & Contact)"
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  required
+                />
+                <p className="text-[11px] text-zinc-500 mt-1">
+                  Updating this email also updates the email you use to sign in.
+                </p>
+              </div>
             </div>
 
             <Input

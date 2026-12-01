@@ -3,6 +3,13 @@ import { prisma } from '@/lib/db';
 import { hashPassword } from '@/lib/auth';
 import crypto from 'crypto';
 
+function tokensEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -12,56 +19,48 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Valid email address is required' }, { status: 400 });
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
-    const user = await prisma.user.findUnique({
-      where: { email: normalizedEmail },
-    });
-
-    if (!user) {
-      return NextResponse.json({ error: 'No account found with this email' }, { status: 404 });
-    }
-
-    // Case 1: Requesting a reset token (Forgot Password stage)
+    // Refuse unauthenticated in-browser reset token generation when no email delivery provider is configured
     if (!newPassword) {
-      const resetToken = crypto.randomBytes(32).toString('hex');
-      const resetTokenExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour validity
-
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          resetToken,
-          resetTokenExpires,
+      return NextResponse.json(
+        {
+          error:
+            'Self-service password reset email delivery is currently unavailable. Please contact ZYVEN support for an out-of-band reset link.',
         },
-      });
-
-      return NextResponse.json({
-        success: true,
-        message: 'Password reset link generated',
-        resetToken,
-        resetUrl: `/reset-password?token=${resetToken}&email=${encodeURIComponent(normalizedEmail)}`,
-      });
+        { status: 503 }
+      );
     }
 
-    // Case 2: Submitting a new password
-    if (newPassword.length < 6) {
+    if (typeof newPassword !== 'string' || newPassword.length < 8) {
       return NextResponse.json(
-        { error: 'Password must be at least 6 characters long' },
+        { error: 'Password must be at least 8 characters long' },
         { status: 400 }
       );
     }
 
-    // If token is provided, verify it
-    if (token) {
-      if (
-        user.resetToken !== token ||
-        !user.resetTokenExpires ||
-        user.resetTokenExpires < new Date()
-      ) {
-        return NextResponse.json(
-          { error: 'Invalid or expired password reset link' },
-          { status: 400 }
-        );
-      }
+    if (typeof token !== 'string' || token.trim().length < 32) {
+      return NextResponse.json(
+        { error: 'Invalid or expired password reset link' },
+        { status: 400 }
+      );
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const submittedToken = token.trim();
+    const user = await prisma.user.findUnique({
+      where: { email: normalizedEmail },
+    });
+
+    if (
+      !user ||
+      !user.resetToken ||
+      !user.resetTokenExpires ||
+      user.resetTokenExpires < new Date() ||
+      !tokensEqual(user.resetToken, submittedToken)
+    ) {
+      return NextResponse.json(
+        { error: 'Invalid or expired password reset link' },
+        { status: 400 }
+      );
     }
 
     const hashedPassword = await hashPassword(newPassword);

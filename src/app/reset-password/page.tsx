@@ -2,60 +2,26 @@
 
 import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
-import { ArrowLeft, CheckCircle2, KeyRound, ArrowRight } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, KeyRound, ShieldAlert } from 'lucide-react';
 
 function ResetPasswordForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const initialEmail = searchParams.get('email') || '';
   const initialToken = searchParams.get('token') || '';
 
   const [email, setEmail] = useState(initialEmail);
-  const [token, setToken] = useState(initialToken);
-  const [step, setStep] = useState<'request' | 'reset'>(initialToken ? 'reset' : 'request');
-
+  const [token] = useState(initialToken);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
-  const [resetLink, setResetLink] = useState('');
 
-  // Step 1: Request Password Reset
-  const handleRequestReset = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
-
-    try {
-      const res = await fetch('/api/auth/reset-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim() }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to request password reset');
-      }
-
-      if (data.resetToken) {
-        setToken(data.resetToken);
-        setResetLink(data.resetUrl);
-        setStep('reset');
-      }
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Error requesting reset');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Step 2: Set New Password
+  // Complete password reset using out-of-band token
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -65,8 +31,8 @@ function ResetPasswordForm() {
       return;
     }
 
-    if (newPassword.length < 6) {
-      setError('Password must be at least 6 characters');
+    if (newPassword.length < 8) {
+      setError('Password must be at least 8 characters');
       return;
     }
 
@@ -78,7 +44,7 @@ function ResetPasswordForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: email.trim(),
-          token: token.trim() || undefined,
+          token: token.trim(),
           newPassword,
         }),
       });
@@ -110,9 +76,9 @@ function ResetPasswordForm() {
           Reset Your Password
         </h1>
         <p className="text-xs text-zinc-500">
-          {step === 'request'
-            ? 'Enter your account email to initiate password recovery'
-            : 'Enter and confirm your new password below'}
+          {token
+            ? 'Enter and confirm your new password below'
+            : 'Out-of-band reset token required for password recovery'}
         </p>
       </div>
 
@@ -138,27 +104,26 @@ function ResetPasswordForm() {
               </Button>
             </Link>
           </div>
-        ) : step === 'request' ? (
-          <form onSubmit={handleRequestReset} className="space-y-4">
-            <Input
-              label="Account Email Address"
-              type="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-
-            <Button
-              type="submit"
-              size="lg"
-              className="w-full font-semibold gap-2"
-              isLoading={loading}
-            >
-              <span>Continue</span>
-              <ArrowRight className="w-4 h-4" />
-            </Button>
-          </form>
+        ) : !token ? (
+          <div className="space-y-4 text-center py-2">
+            <div className="w-11 h-11 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
+              <ShieldAlert className="w-5 h-5" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-sm font-bold text-zinc-950">
+                Contact Support for Password Recovery
+              </h2>
+              <p className="text-xs text-zinc-600 leading-relaxed">
+                Automated reset email delivery is currently disabled for security. Please contact
+                the ZYVEN platform administrator for an authorized password reset link.
+              </p>
+            </div>
+            <Link href="/login" className="block pt-1">
+              <Button variant="outline" size="lg" className="w-full font-semibold">
+                Return to Sign In
+              </Button>
+            </Link>
+          </div>
         ) : (
           <form onSubmit={handleResetPassword} className="space-y-4">
             <Input
@@ -172,7 +137,7 @@ function ResetPasswordForm() {
             <Input
               label="New Password"
               type="password"
-              placeholder="Minimum 6 characters"
+              placeholder="Minimum 8 characters"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               required
