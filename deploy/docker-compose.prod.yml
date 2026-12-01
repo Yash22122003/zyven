@@ -59,7 +59,7 @@ services:
   # 3. Next.js 14 Production App (Standalone, pinned by immutable tag/digest)
   app:
     container_name: zyven-app
-    image: 532787445442.dkr.ecr.ap-south-1.amazonaws.com/zyven:app-963dcb5@sha256:4a8b90060d53154f1df0fbfa8050b22ad9bb8dcf836100b4f6a85c4841e84563
+    image: 532787445442.dkr.ecr.ap-south-1.amazonaws.com/zyven:app-5896f36@sha256:4d8e45b19a83579d7a2e70f9373aa1aa59fe0caeea8f6aa05c9b01758e47c2fb
     restart: unless-stopped
     environment:
       NODE_ENV: production
