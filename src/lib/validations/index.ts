@@ -1,18 +1,49 @@
 import { z } from 'zod';
 import { isValidSlug } from '../reserved-slugs';
 
-export const registerSchema = z.object({
-  fullName: z.string().min(2, 'Name must be at least 2 characters'),
-  email: z.string().email('Invalid email address'),
-  phone: z.string().min(10, 'Phone must be at least 10 digits'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
-  businessName: z.string().min(2, 'Business name is required'),
-  categorySlug: z.string().min(1, 'Category is required'),
-  city: z.string().min(2, 'City is required'),
-  state: z.string().min(2, 'State is required'),
-  address: z.string().min(5, 'Address is required'),
-  pincode: z.string().min(6, 'Valid 6-digit pincode is required'),
-});
+export const registerSchema = z
+  .object({
+    fullName: z.string().min(2, 'Name must be at least 2 characters'),
+    email: z.string().email('Invalid email address'),
+    phone: z.string().min(10, 'Phone must be at least 10 digits'),
+    password: z.string().min(6, 'Password must be at least 6 characters'),
+    businessName: z.string().min(2, 'Business name is required'),
+    categorySlug: z.string().trim().optional().default(''),
+    customCategoryName: z
+      .string()
+      .trim()
+      .max(60, 'Custom category name must be 60 characters or fewer')
+      .optional()
+      .default(''),
+    city: z.string().min(2, 'City is required'),
+    state: z.string().min(2, 'State is required'),
+    address: z.string().min(5, 'Address is required'),
+    pincode: z.string().min(6, 'Valid 6-digit pincode is required'),
+  })
+  .superRefine((data, ctx) => {
+    const customName = data.customCategoryName?.trim() || '';
+    const slugVal = data.categorySlug?.trim() || '';
+    const usingCustom = slugVal === '__custom__' || customName.length > 0;
+
+    if (usingCustom) {
+      if (customName.length < 2) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['customCategoryName'],
+          message: 'Custom retail category must be at least 2 characters',
+        });
+      }
+      return;
+    }
+
+    if (!slugVal) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['categorySlug'],
+        message: 'Retail category is required',
+      });
+    }
+  });
 
 export const customerRegisterSchema = z.object({
   fullName: z.string().min(2, 'Name must be at least 2 characters'),

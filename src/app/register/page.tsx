@@ -28,13 +28,15 @@ function RegisterForm() {
   });
 
   // Merchant form state
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [merchantData, setMerchantData] = useState({
     fullName: '',
     email: '',
     phone: '',
     password: '',
     businessName: '',
-    categorySlug: 'grocery-essentials',
+    categorySlug: '',
+    customCategoryName: '',
     address: '',
     city: '',
     state: '',
@@ -48,11 +50,33 @@ function RegisterForm() {
     fetch('/api/marketplace/stores')
       .then((res) => res.json())
       .then((data) => {
-        if (data && data.categories) {
-          setCategories(data.categories);
-        }
+        const fetched = Array.isArray(data?.categories) ? data.categories : [];
+        setCategories(fetched);
+        setMerchantData((prev) => {
+          if (fetched.length > 0) {
+            const keepExisting =
+              prev.categorySlug === '__custom__' ||
+              fetched.some((c: { slug: string }) => c.slug === prev.categorySlug);
+            return {
+              ...prev,
+              categorySlug: keepExisting ? prev.categorySlug : fetched[0].slug,
+            };
+          }
+          return {
+            ...prev,
+            categorySlug: '__custom__',
+          };
+        });
       })
-      .catch(() => {});
+      .catch(() => {
+        setMerchantData((prev) => ({
+          ...prev,
+          categorySlug: prev.categorySlug || '__custom__',
+        }));
+      })
+      .finally(() => {
+        setCategoriesLoading(false);
+      });
   }, []);
 
   const handleCustomerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -60,8 +84,17 @@ function RegisterForm() {
   };
 
   const handleMerchantChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setMerchantData({ ...merchantData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setMerchantData((prev) => ({
+      ...prev,
+      [name]: value,
+      ...(name === 'categorySlug' && value !== '__custom__' ? { customCategoryName: '' } : {}),
+    }));
   };
+
+  const isCustomCategory =
+    merchantData.categorySlug === '__custom__' ||
+    (!categoriesLoading && categories.length === 0);
 
   const previewSlug = slugify(merchantData.businessName || 'your-store');
 
@@ -98,6 +131,13 @@ function RegisterForm() {
   const handleMerchantSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+
+    const customName = merchantData.customCategoryName.trim();
+    if (isCustomCategory && customName.length < 2) {
+      setError('Please enter your retail category name (at least 2 characters).');
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -107,6 +147,8 @@ function RegisterForm() {
         body: JSON.stringify({
           role: 'MERCHANT',
           ...merchantData,
+          categorySlug: isCustomCategory ? '__custom__' : merchantData.categorySlug,
+          customCategoryName: isCustomCategory ? customName : '',
         }),
       });
 
@@ -324,26 +366,61 @@ function RegisterForm() {
                   </span>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-zinc-700 mb-1.5">
-                    Retail Category
-                  </label>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-medium text-zinc-700">
+                      Retail Category
+                    </label>
+                    {categories.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMerchantData((prev) => ({
+                            ...prev,
+                            categorySlug: isCustomCategory ? categories[0].slug : '__custom__',
+                            customCategoryName: isCustomCategory ? '' : prev.customCategoryName,
+                          }))
+                        }
+                        className="text-xs font-medium text-zinc-700 hover:text-zinc-950 underline underline-offset-2"
+                      >
+                        {isCustomCategory ? 'Choose from list' : 'Not listed? Add your own'}
+                      </button>
+                    )}
+                  </div>
+
                   <select
                     name="categorySlug"
-                    value={merchantData.categorySlug}
+                    value={isCustomCategory ? '__custom__' : merchantData.categorySlug}
                     onChange={handleMerchantChange}
                     className="flex h-9 w-full rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950"
                   >
-                    {categories.length > 0 ? (
-                      categories.map((c) => (
-                        <option key={c.id} value={c.slug}>
-                          {c.name}
-                        </option>
-                      ))
-                    ) : (
-                      <option value="grocery-essentials">Grocery & Essentials</option>
+                    {categoriesLoading && (
+                      <option value="">Loading categories...</option>
                     )}
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.slug}>
+                        {c.name}
+                      </option>
+                    ))}
+                    <option value="__custom__">+ Other / Add Custom Category...</option>
                   </select>
+
+                  {isCustomCategory && (
+                    <div className="space-y-1 pt-1">
+                      <Input
+                        label="Custom Retail Category"
+                        name="customCategoryName"
+                        placeholder="e.g. Hardware & Paints, Pet Care, Cosmetics"
+                        value={merchantData.customCategoryName}
+                        onChange={handleMerchantChange}
+                        maxLength={60}
+                        required
+                      />
+                      <p className="text-[11px] text-zinc-500">
+                        Your custom retail category will be added automatically when your storefront is created.
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 <Input

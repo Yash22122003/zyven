@@ -19,7 +19,10 @@ export async function POST(req: NextRequest) {
     }
 
     // 1. Handle Customer Registration (no store / business creation needed)
-    if (body.role === 'CUSTOMER' || (!body.businessName && !body.categorySlug)) {
+    if (
+      body.role === 'CUSTOMER' ||
+      (!body.businessName && !body.categorySlug && !body.customCategoryName)
+    ) {
       const parsed = customerRegisterSchema.safeParse(body);
       if (!parsed.success) {
         return NextResponse.json(
@@ -83,7 +86,10 @@ export async function POST(req: NextRequest) {
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Invalid registration details', details: parsed.error.format() },
+        {
+          error: parsed.error.issues[0]?.message || 'Invalid registration details',
+          details: parsed.error.format(),
+        },
         { status: 400 }
       );
     }
@@ -95,6 +101,7 @@ export async function POST(req: NextRequest) {
       password,
       businessName,
       categorySlug,
+      customCategoryName,
       city,
       state,
       address,
@@ -130,23 +137,48 @@ export async function POST(req: NextRequest) {
       generatedSlug = `${generatedSlug}-${Math.floor(1000 + Math.random() * 9000)}`;
     }
 
-    // Lookup category
-    const category = await prisma.category.findUnique({
-      where: { slug: categorySlug },
-    });
-    if (!category) {
-      return NextResponse.json({ error: 'Selected business category not found' }, { status: 400 });
-    }
+    // Resolve selected or custom retail category
+    const trimmedCustomCategory = (customCategoryName || '').replace(/\s+/g, ' ').trim();
+    const isCustomCategory = categorySlug === '__custom__' || trimmedCustomCategory.length > 0;
+    let customCatSlug = '';
+    let existingCategory: { id: string; name: string; slug: string } | null = null;
 
-    // Lookup introductory plan
-    const introPlan = await prisma.subscriptionPlan.findUnique({
-      where: { code: 'INTRO_PROMO' },
-    });
+    if (isCustomCategory) {
+      customCatSlug = slugify(trimmedCustomCategory);
+      if (!customCatSlug || customCatSlug.length < 2) {
+        return NextResponse.json(
+          { error: 'Custom category name must contain valid letters or numbers' },
+          { status: 400 }
+        );
+      }
+    } else {
+      existingCategory = await prisma.category.findFirst({
+        where: { slug: categorySlug, isActive: true },
+        select: { id: true, name: true, slug: true },
+      });
+      if (!existingCategory) {
+        return NextResponse.json({ error: 'Selected business category not found' }, { status: 400 });
+      }
+    }
 
     const hashedPassword = await hashPassword(password);
 
     // Create user and business in transaction
     const result = await prisma.$transaction(async (tx) => {
+      const resolvedCategory = isCustomCategory
+        ? await tx.category.upsert({
+            where: { slug: customCatSlug },
+            update: { isActive: true },
+            create: {
+              name: trimmedCustomCategory,
+              slug: customCatSlug,
+              icon: 'Store',
+              displayOrder: 99,
+              isActive: true,
+            },
+          })
+        : existingCategory!;
+
       const newUser = await tx.user.create({
         data: {
           fullName,
@@ -160,7 +192,7 @@ export async function POST(req: NextRequest) {
       const newBusiness = await tx.business.create({
         data: {
           ownerId: newUser.id,
-          categoryId: category.id,
+          categoryId: resolvedCategory.id,
           name: businessName,
           slug: generatedSlug,
           phone,
